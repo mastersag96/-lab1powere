@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>:root{color-scheme:light}body{margin:0}[hidden]{display:none!important}</style>
+<title>คำนวณวงจร DC-DC</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
+<style>
+/* Layout: worked-solution notebook. Tabs per circuit; schematic + inputs on the left, formulas aligned on "=" on the right */
+:root{
+  --bg:#edf0f7; --surface:#fff; --ink:#17233d; --muted:#54607b; --line:#d4dbea;
+  --accent:#2343b5; --accent-soft:#e7ecfb; --on-accent:#fff;
+  --bad:#ae202d; --bad-soft:#fcebed; --good:#146644; --good-soft:#e2f3eb;
+  --display:"Chakra Petch","IBM Plex Sans Thai",sans-serif;
+  --body:"IBM Plex Sans Thai",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1422; --surface:#171e31; --ink:#e3e9f7; --muted:#9ba7c4; --line:#2c3652;
+  --accent:#93abff; --accent-soft:#222d4e; --on-accent:#0f1422;
+  --bad:#ff98a0; --bad-soft:#3b1d27; --good:#7fd8ad; --good-soft:#15322a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1422; --surface:#171e31; --ink:#e3e9f7; --muted:#9ba7c4; --line:#2c3652;
+  --accent:#93abff; --accent-soft:#222d4e; --on-accent:#0f1422;
+  --bad:#ff98a0; --bad-soft:#3b1d27; --good:#7fd8ad; --good-soft:#15322a; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.6}
+.wrap{max-width:1120px;margin:0 auto;padding-block:28px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-family:var(--display);font-size:clamp(1.6rem,4vw,2.2rem);margin:0;line-height:1.25;text-wrap:balance}
+header p{margin:4px 0 20px;color:var(--muted)}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:2px solid var(--line);margin-bottom:20px}
+.tabs button{font:600 1rem var(--display);background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;color:var(--muted);padding:8px 14px;cursor:pointer}
+.tabs button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.layout{display:grid;grid-template-columns:minmax(0,370px) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:820px){.layout{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:18px;min-width:0}
+h2{font-family:var(--display);font-size:1.15rem;margin:0 0 2px}
+.desc{margin:0 0 6px;color:var(--muted);font-size:.9rem}
+svg.schem{display:block;width:100%;height:auto;margin:6px 0 14px}
+.schem path,.schem line,.schem rect,.schem circle{stroke:var(--ink);stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.schem .dot{fill:var(--ink);stroke:none}
+.schem .term{fill:var(--surface)}
+.schem text{fill:var(--ink);font:500 13px var(--body);text-anchor:middle}
+fieldset{border:0;padding:0;margin:0 0 14px;min-width:0}
+legend{font-weight:600;padding:0;margin-bottom:4px}
+.seg{display:flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.seg label{flex:1;text-align:center;cursor:pointer;position:relative}
+.seg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.seg span{display:block;padding:6px 4px;font-size:.92rem}
+.seg input:checked+span{background:var(--accent);color:var(--on-accent);font-weight:600}
+.seg input:focus-visible+span{outline:2px solid var(--ink);outline-offset:-3px}
+.field{margin-bottom:12px}
+.field>label{display:block;font-weight:500;font-size:.93rem}
+.ctl{display:flex;align-items:stretch;border:1px solid var(--line);border-radius:5px;overflow:hidden;background:var(--surface)}
+.ctl:focus-within{border-color:var(--accent)}
+.ctl input,.ctl select{border:0;background:transparent;color:var(--ink);font:500 1rem var(--mono);padding:7px 10px}
+.ctl input{flex:1;min-width:0;width:100%}
+.ctl select{border-left:1px solid var(--line);font-size:.9rem;cursor:pointer}
+.ctl select option{background:var(--surface);color:var(--ink)}
+.ctl .pre,.ctl .unit{display:flex;align-items:center;padding:0 12px;font-family:var(--mono);color:var(--muted)}
+.ctl .unit{border-left:1px solid var(--line)}
+.ctl .pre{padding-right:0;color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--accent);margin:8px 0 0}
+.field small{display:block;font-size:.82rem;color:var(--muted)}
+.field small.err{color:var(--bad);font-weight:500}
+.field small:empty{display:none}
+.reset{font:500 .9rem var(--body);background:none;border:1px solid var(--line);color:var(--ink);border-radius:5px;padding:6px 14px;cursor:pointer}
+.example{font-size:.82rem;color:var(--muted);margin:10px 0 0}
+.results{display:flex;flex-direction:column;gap:14px;min-width:0}
+.summary{display:flex;flex-wrap:wrap;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.stat{flex:1 1 118px;background:var(--accent-soft);padding:10px 12px}
+.stat math{font-size:1rem;color:var(--muted)}
+.stat b{display:block;font:600 1.2rem var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.status{border-radius:6px;padding:10px 14px;font-weight:500}
+.status.ok{background:var(--good-soft);color:var(--good)}
+.status.bad{background:var(--bad-soft);color:var(--bad)}
+.status.wait{background:var(--accent-soft);color:var(--ink)}
+.step{padding:14px 0;border-top:1px solid var(--line)}
+.step:first-of-type{border-top:0}
+.step:last-child{padding-bottom:0}
+.step h3{margin:0 0 6px;font-size:.98rem;font-weight:600;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.tag{font-size:.76rem;font-weight:500;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 7px}
+.work{display:grid;grid-template-columns:max-content max-content max-content;gap:8px 10px;align-items:center;overflow-x:auto;padding:2px 0 4px;font-size:1.12rem}
+.work math{justify-self:start}
+.work .eq{color:var(--muted)}
+.work .res{justify-self:start;font:600 1.05rem var(--mono);color:var(--accent);background:var(--accent-soft);border-radius:4px;padding:2px 10px;font-variant-numeric:tabular-nums}
+.work .none{justify-self:start;font-size:.88rem;color:var(--muted)}
+.alt{margin-top:6px;font-size:.84rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center}
+.alt math{font-size:1rem;color:var(--ink)}
+.stepshead{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;align-items:baseline;margin-bottom:6px}
+.stepshead span{font-size:.82rem;color:var(--muted)}
+footer{margin-top:22px;font-size:.84rem;color:var(--muted);max-width:70ch}
+
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px;margin:6px 0 18px}
+.chips button{font:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:6px 4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.25;min-width:0}
+.chips button math{font-size:1.05rem}
+.chips button span{font-size:.74rem;color:var(--muted);text-align:center}
+.chips button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.chips button[aria-pressed="true"] span{color:var(--on-accent)}
+.chips .all{grid-column:1/-1}
+.q{font:600 1rem var(--body);margin:0}
+details.more{margin:4px 0 14px}
+details summary{cursor:pointer;font-weight:500;color:var(--accent)}
+.morehint{font-size:.82rem;color:var(--muted);margin:4px 0 8px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+.grid2 .ctl input,.grid2 .ctl select{padding:6px}
+.grid2 .ctl .unit{padding:0 8px}
+.grid2 .field>label{font-size:.85rem}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.answer{background:var(--surface);border:2px solid var(--accent);border-radius:6px;padding:16px 18px}
+.answer .label{color:var(--muted);font-size:.9rem;margin:0}
+.answer .big{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;font-size:1.5rem}
+.answer output{font:600 2rem var(--mono);color:var(--accent);font-variant-numeric:tabular-nums}
+.answer .used{font-size:.88rem;color:var(--muted);margin:4px 0 0}
+.answer .need{margin:6px 0 0}
+.answer ul{margin:4px 0 0;padding-left:20px}
+.from{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-size:.84rem;color:var(--muted);margin-bottom:8px}
+.from math{font-size:1rem;color:var(--ink)}
+.step.final .res{background:var(--accent);color:var(--on-accent)}
+details.ref ul{list-style:none;padding:0;margin:10px 0 0;display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center}
+svg.schem{max-width:340px;margin-inline:auto}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <h1>คำนวณวงจร DC-DC</h1>
+    <p>เลือกค่าที่ต้องการหา กรอกค่าที่โจทย์ให้ โปรแกรมจะเลือกสูตรจากโน้ตมาคำนวณให้</p>
+  </header>
+  <nav class="tabs" role="tablist" aria-label="เลือกวงจร" id="tabs"></nav>
+  <div class="layout">
+    <section class="panel">
+      <h2 id="cname"></h2>
+      <p class="desc" id="cdesc"></p>
+      <div id="schem"></div>
+      <p class="q">1. ต้องการหาค่าอะไร</p>
+      <div class="chips" id="chips"></div>
+      <p class="q">2. กรอกค่าที่โจทย์ให้</p>
+      <form id="form" autocomplete="off"></form>
+      <div class="btns">
+        <button type="button" class="reset" id="example">ใส่ค่าตัวอย่าง</button>
+        <button type="button" class="reset" id="clear">ล้างค่า</button>
+      </div>
+    </section>
+    <section class="results">
+      <div id="answer" aria-live="polite"></div>
+      <div id="status" aria-live="polite"></div>
+      <div class="panel" id="work">
+        <div class="stepshead"><h2 id="worktitle">สูตรที่ใช้</h2></div>
+        <div id="steps"></div>
+      </div>
+      <details class="panel ref" id="ref"><summary>สูตรทั้งหมดของวงจรนี้</summary><ul id="reflist"></ul></details>
+    </section>
+  </div>
+  <footer>สูตรกระแสและแรงดันกระเพื่อมใช้ได้เมื่อกระแสในตัวเหนี่ยวนำต่อเนื่อง (CCM) และคิดอุปกรณ์เป็นอุดมคติ ไม่รวมแรงดันตกคร่อมสวิตช์ ไดโอด และความต้านทานแฝง</footer>
+</div>
+
+<script>
+/* ---------- expression tree: the same tree is displayed and computed ---------- */
+const V=n=>({t:'v',n}), N=x=>({t:'n',x});
+const add=(a,b)=>({t:'+',a,b}), sub=(a,b)=>({t:'-',a,b}), mul=(...f)=>({t:'*',f}), div=(a,b)=>({t:'/',a,b});
+const sq=a=>({t:'sq',a}), sqrt=a=>({t:'sqrt',a}), neg=a=>({t:'neg',a}), abs=a=>({t:'abs',a});
+function ev(e,env){
+  switch(e.t){
+    case 'v': return env[e.n] ?? NaN;
+    case 'n': return e.x;
+    case '+': return ev(e.a,env)+ev(e.b,env);
+    case '-': return ev(e.a,env)-ev(e.b,env);
+    case '*': return e.f.reduce((p,f)=>p*ev(f,env),1);
+    case '/': return ev(e.a,env)/ev(e.b,env);
+    case 'sq': return ev(e.a,env)**2;
+    case 'sqrt': return Math.sqrt(ev(e.a,env));
+    case 'neg': return -ev(e.a,env);
+    case 'abs': return Math.abs(ev(e.a,env));
+  }
+}
+const SYM={Vs:['V','s'],Va:['V','a'],Vo:['V','o,av'],k:['k'],fs:['f','s'],L:['L'],C:['C'],R:['R'],Ia:['I','a'],
+  ton:['t','on'],toff:['t','off'],Ts:['T','s'],dI:['ΔI'],IL:['I','L'],Is:['I','s'],dV:['ΔV','c'],ILmax:['I','L,max'],ILmin:['I','L,min']};
+function symML(n){
+  const [b,s]=SYM[n];
+  const base=b[0]==='Δ'?`<mrow><mi mathvariant="normal">Δ</mi><mi>${b.slice(1)}</mi></mrow>`:`<mi>${b}</mi>`;
+  return s?`<msub>${base}<mi>${s}</mi></msub>`:base;
+}
+const sig=x=>String(Number(x.toPrecision(4))).replace('-','−');
+function numML(x){
+  const a=Math.abs(x), m=x<0?'<mo>−</mo>':'';
+  let body;
+  if(a!==0&&(a<0.01||a>=10000)){
+    const e=Math.floor(Math.log10(a)/3+1e-9)*3;
+    body=`<mn>${sig(a/10**e)}</mn><mo>×</mo><msup><mn>10</mn><mn>${String(e).replace('-','−')}</mn></msup>`;
+  } else body=`<mn>${sig(a)}</mn>`;
+  return `<mrow>${m}${body}</mrow>`;
+}
+const prec=e=>(e.t==='+'||e.t==='-'||e.t==='neg')?1:e.t==='*'?2:3;
+const par=s=>`<mrow><mo>(</mo>${s}<mo>)</mo></mrow>`;
+/* env = null renders symbols, otherwise substitutes numbers */
+function ml(e,env){
+  switch(e.t){
+    case 'v': if(!env) return symML(e.n); return env[e.n]<0?par(numML(env[e.n])):numML(env[e.n]);
+    case 'n': return `<mn>${e.x}</mn>`;
+    case '+': return `<mrow>${ml(e.a,env)}<mo>+</mo>${ml(e.b,env)}</mrow>`;
+    case '-': return `<mrow>${ml(e.a,env)}<mo>−</mo>${prec(e.b)===1?par(ml(e.b,env)):ml(e.b,env)}</mrow>`;
+    case '*': return `<mrow>${e.f.map(f=>prec(f)<2?par(ml(f,env)):ml(f,env)).join(env?'<mo>×</mo>':'<mo>&#x2062;</mo>')}</mrow>`;
+    case '/': return `<mfrac>${ml(e.a,env)}${ml(e.b,env)}</mfrac>`;
+    case 'sqrt': return `<msqrt>${ml(e.a,env)}</msqrt>`;
+    case 'sq': return `<msup>${env?par(ml(e.a,env)):ml(e.a,env)}<mn>2</mn></msup>`;
+    case 'neg': return `<mrow><mo>−</mo>${ml(e.a,env)}</mrow>`;
+    case 'abs': return `<mrow><mo>|</mo>${ml(e.a,env)}<mo>|</mo></mrow>`;
+  }
+}
+const math=s=>`<math displaystyle="true">${s}</math>`;
+function eng(x,unit){
+  if(!Number.isFinite(x)) return '—';
+  if(!unit) return sig(x);
+  if(x===0) return '0 '+unit;
+  let e=Math.floor(Math.log10(Math.abs(x))/3+1e-9)*3; e=Math.max(-12,Math.min(6,e));
+  return sig(x/10**e)+' '+({'-12':'p','-9':'n','-6':'µ','-3':'m','0':'','3':'k','6':'M'}[e])+unit;
+}
+function vars(e,out=new Set()){
+  if(e.t==='v') out.add(e.n);
+  for(const c of [e.a,e.b,...(e.f||[])]) if(c) vars(c,out);
+  return out;
+}
+
+/* ---------- schematics ---------- */
+const P=d=>`<path d="${d}"/>`;
+const T=(x,y,s)=>`<text x="${x}" y="${y}">${s}</text>`;
+const dot=(x,y)=>`<circle class="dot" cx="${x}" cy="${y}" r="3.2"/>`;
+const term=(x,y)=>`<circle class="term" cx="${x}" cy="${y}" r="3.5"/>`;
+const swH=(a,b,y)=>term(a,y)+term(b,y)+P(`M${a+3} ${y-2}L${b-5} ${y-17}`)+T((a+b)/2,y-22,'S');
+const cap=P('M250 40V82M236 82H264M236 94H264M250 94V135')+T(274,80,'C')+dot(250,40)+dot(250,135);
+const load=(top,bot)=>P('M310 40V72M310 104V135')+'<rect x="290" y="72" width="40" height="32"/>'+T(310,93,'Load')+T(344,62,top)+T(344,93,'Va')+T(344,122,bot);
+const source=term(26,40)+term(26,135)+T(10,45,'+')+T(17,93,'Vs')+T(10,140,'−');
+const coils=(n,dx,dy)=>Array(n).fill(`a7 7 0 0 1 ${dx} ${dy}`).join('');
+const SCHEM={
+  chopper:source+P('M30 40H100')+swH(103,147,40)+P('M151 40H240V60l-9 4 18 9-18 9 18 9-18 9 18 9-9 4V135H30')+T(262,92,'R')+T(300,62,'+')+T(302,93,'Vo')+T(300,122,'−'),
+  buck:source+P('M30 40H50')+swH(53,89,40)+P('M93 40H145'+coils(5,14,0)+'H310M26 135')+P('M30 135H310')+P('M120 135V100M110 100H130L120 83ZM110 83H130M120 83V40')+dot(120,40)+dot(120,135)+T(180,24,'L')+T(100,95,'D')+cap+load('+','−'),
+  boost:source+P('M30 40H45'+coils(5,14,0)+'H180')+T(80,24,'L')+P('M180 30V50L198 40ZM198 30V50M198 40H310')+T(190,21,'D')+P('M145 40V67')+term(145,70)+term(145,108)+P('M143 105L130 76M145 111V135M30 135H310')+T(162,93,'S')+dot(145,40)+dot(145,135)+cap+load('+','−'),
+  'buck-boost':source+P('M30 40H50')+swH(53,89,40)+P('M93 40H182M200 30V50L182 40ZM182 30V50M200 40H310')+T(191,21,'D')+P('M130 40V52'+coils(5,0,14)+'V135M30 135H310')+T(152,92,'L')+dot(130,40)+dot(130,135)+cap+load('−','+')
+};
+
+/* ---------- formulas: each equation is one formula plus its algebraic rearrangements ---------- */
+const eq=(out,expr,re={},opt={})=>{
+  const base={out,expr,...opt};
+  return {base,forms:[{out,expr,base,isBase:true},...Object.entries(re).map(([o,e])=>({out:o,expr:e,base,isBase:false}))]
+    .map(f=>({...f,needs:[...vars(f.expr)]}))};
+};
+const k=V('k'), one=N(1), ok=sub(one,k);
+const Vs=V('Vs'), Va=V('Va'), Vo=V('Vo'), fs=V('fs'), Ts=V('Ts'), ton=V('ton'), toff=V('toff'),
+  L=V('L'), C=V('C'), R=V('R'), Ia=V('Ia'), dI=V('dI'), dV=V('dV'), IL=V('IL'), Is=V('Is'), Im=V('ILmax');
+const SWITCHING=[
+  eq('fs',div(one,Ts),{Ts:div(one,fs)}),
+  eq('k',div(ton,Ts),{ton:mul(k,Ts),Ts:div(ton,k)}),
+  eq('toff',mul(ok,Ts),{k:sub(one,div(toff,Ts)),Ts:div(toff,ok)}),
+  eq('Ts',add(ton,toff),{ton:sub(Ts,toff),toff:sub(Ts,ton)})
+];
+const ripB=mul(Va,sub(Vs,Va)), ripX=mul(Vs,sub(Va,Vs));
+const half=div(dI,N(2)), kVs=mul(k,Vs), kIa=mul(k,Ia);
+const ripple={
+  kdI:()=>eq('dI',div(kVs,mul(fs,L)),{L:div(kVs,mul(fs,dI)),fs:div(kVs,mul(L,dI)),k:div(mul(dI,fs,L),Vs),Vs:div(mul(dI,fs,L),k)}),
+  kdV:()=>eq('dV',div(kIa,mul(fs,C)),{C:div(kIa,mul(fs,dV)),fs:div(kIa,mul(C,dV)),Ia:div(mul(dV,fs,C),k),k:div(mul(dV,fs,C),Ia)}),
+  peak:()=>eq('ILmax',add(IL,half),{IL:sub(Im,half),dI:mul(N(2),sub(Im,IL))})
+};
+const EQUATIONS={
+  chopper:[eq('Vo',kVs,{k:div(Vo,Vs),Vs:div(Vo,k)}),...SWITCHING],
+  buck:[
+    eq('Va',kVs,{k:div(Va,Vs),Vs:div(Va,k)}),
+    ...SWITCHING,
+    eq('Ia',div(Va,R),{R:div(Va,Ia),Va:mul(Ia,R)},{ohm:true}),
+    eq('dI',div(ripB,mul(fs,L,Vs)),{L:div(ripB,mul(fs,dI,Vs)),fs:div(ripB,mul(L,dI,Vs)),Vs:div(sq(Va),sub(Va,mul(dI,fs,L)))}),
+    eq('dV',div(dI,mul(N(8),fs,C)),{C:div(dI,mul(N(8),fs,dV)),dI:mul(N(8),fs,C,dV),fs:div(dI,mul(N(8),C,dV))}),
+    eq('dV',div(ripB,mul(N(8),L,C,sq(fs),Vs)),{C:div(ripB,mul(N(8),L,sq(fs),Vs,dV)),L:div(ripB,mul(N(8),C,sq(fs),Vs,dV)),fs:sqrt(div(ripB,mul(N(8),L,C,Vs,dV)))}),
+    eq('ILmax',add(div(Va,R),div(ripB,mul(N(2),fs,L,Vs)))),
+    eq('ILmax',add(Ia,half),{Ia:sub(Im,half),dI:mul(N(2),sub(Im,Ia))},{tag:'จาก IL,max = IL + ΔI/2 (วงจร Buck มี IL = Ia)'})
+  ],
+  boost:[
+    eq('Va',div(Vs,ok),{Vs:mul(Va,ok)}),
+    eq('k',div(sub(Va,Vs),Va)),
+    ...SWITCHING,
+    eq('Ia',div(Va,R),{R:div(Va,Ia),Va:mul(Ia,R)},{ohm:true}),
+    eq('IL',div(Ia,ok),{Ia:mul(IL,ok),k:sub(one,div(Ia,IL))},{alias:'Is'}),
+    eq('dI',div(ripX,mul(fs,L,Va)),{L:div(ripX,mul(fs,dI,Va)),fs:div(ripX,mul(L,dI,Va)),Va:div(sq(Vs),sub(Vs,mul(dI,fs,L)))}),
+    ripple.kdI(),
+    eq('dV',div(mul(Ia,sub(Va,Vs)),mul(Va,fs,C)),{C:div(mul(Ia,sub(Va,Vs)),mul(Va,fs,dV)),fs:div(mul(Ia,sub(Va,Vs)),mul(Va,C,dV)),Ia:div(mul(dV,Va,fs,C),sub(Va,Vs))}),
+    ripple.kdV(),
+    eq('ILmax',add(div(Ia,ok),div(kVs,mul(N(2),fs,L)))),
+    ripple.peak()
+  ],
+  'buck-boost':[
+    eq('k',div(Va,sub(Va,Vs)),{Va:neg(div(kVs,ok)),Vs:neg(div(mul(Va,ok),k))}),
+    ...SWITCHING,
+    eq('Ia',div(abs(Va),R),{R:div(abs(Va),Ia),Va:neg(mul(Ia,R))},{ohm:true}),
+    eq('IL',div(Ia,ok),{Ia:mul(IL,ok),k:sub(one,div(Ia,IL))}),
+    eq('Is',mul(div(k,ok),Ia),{Ia:mul(div(ok,k),Is),k:div(Is,add(Is,Ia))}),
+    ripple.kdI(),
+    ripple.kdV(),
+    eq('ILmax',add(div(Ia,ok),half),{Ia:mul(sub(Im,half),ok)}),
+    ripple.peak()
+  ]
+};
+const FORMS=Object.fromEntries(Object.entries(EQUATIONS).map(([c,es])=>[c,es.flatMap(e=>e.forms)]));
+
+/* ---------- variables and circuits ---------- */
+const amp=[['A',1],['mA',1e-3]], volt=[['V',1]], time=[['µs',1e-6],['ms',1e-3]];
+const INFO={
+  Vs:['แรงดันขาเข้า','V',volt], Va:['แรงดันขาออก','V',volt], Vo:['แรงดันเฉลี่ยขาออก','V',volt], k:['ดิวตี้ไซเคิล','',null],
+  dI:['กระแสกระเพื่อม','A',amp], dV:['แรงดันกระเพื่อม','V',[['V',1],['mV',1e-3]]], ILmax:['กระแส L สูงสุด','A',amp],
+  IL:['กระแส L เฉลี่ย','A',amp], Is:['กระแสขาเข้า','A',amp], Ia:['กระแสโหลด','A',amp],
+  L:['ตัวเหนี่ยวนำ','H',[['µH',1e-6],['mH',1e-3],['H',1]]], C:['ตัวเก็บประจุ','F',[['µF',1e-6],['mF',1e-3],['nF',1e-9]]],
+  R:['ความต้านทานโหลด','Ω',[['Ω',1],['kΩ',1e3]]], fs:['ความถี่สวิตช์','Hz',[['kHz',1e3],['Hz',1]]],
+  ton:['เวลานำกระแส','s',time], toff:['เวลาหยุดนำกระแส','s',time], Ts:['คาบการสวิตช์','s',time]
+};
+const boostLike={Va:['Vs','k'],k:['Vs','Va'],Vs:['Va','k'],dI:['Vs','Va','fs','L'],dV:['Vs','Va','Ia','fs','C'],
+  ILmax:['Vs','Va','Ia','fs','L'],L:['Vs','Va','fs','dI'],C:['Vs','Va','Ia','fs','dV'],fs:['Vs','Va','L','dI'],
+  R:['Va','Ia'],Ia:['Va','R'],IL:['Vs','Va','Ia'],ton:['Vs','Va','fs'],toff:['Vs','Va','fs'],Ts:['fs']};
+const CIRCUITS={
+  chopper:{tab:'Chopper พื้นฐาน',name:'Chopper พื้นฐาน',desc:'สวิตช์ต่อกับโหลด R ปรับ k ขณะที่ Vs คงที่ จะปรับแรงดันเฉลี่ยขาออกได้',
+    first:'Vo',targets:['Vo','k','Vs','ton','toff','Ts','fs'],
+    primary:{Vo:['Vs','k'],k:['Vs','Vo'],Vs:['Vo','k'],ton:['k','fs'],toff:['k','fs'],Ts:['fs'],fs:['Ts'],all:['Vs','k','fs']},
+    example:{Vs:24,k:0.5,fs:10000}},
+  buck:{tab:'Buck',name:'Buck regulator',desc:'วงจรลดแรงดัน แรงดันขาออกต่ำกว่าขาเข้า',
+    first:'Va',targets:['Va','k','Vs','dI','dV','ILmax','L','C','fs','R','Ia','ton','toff','Ts'],
+    primary:{Va:['Vs','k'],k:['Vs','Va'],Vs:['Va','k'],dI:['Vs','Va','fs','L'],dV:['Vs','Va','fs','L','C'],
+      ILmax:['Vs','Va','R','fs','L'],L:['Vs','Va','fs','dI'],C:['dI','fs','dV'],fs:['Vs','Va','L','dI'],
+      R:['Va','Ia'],Ia:['Va','R'],ton:['Vs','Va','fs'],toff:['Vs','Va','fs'],Ts:['fs'],all:['Vs','Va','fs','L','C','R']},
+    example:{Vs:12,Va:5,fs:20000,L:200e-6,C:100e-6,R:5}},
+  boost:{tab:'Boost',name:'Boost regulator',desc:'วงจรเพิ่มแรงดัน แรงดันขาออกสูงกว่าขาเข้า',
+    first:'Va',targets:['Va','k','Vs','dI','dV','ILmax','IL','L','C','fs','R','Ia','ton','toff','Ts'],
+    primary:{...boostLike,all:['Vs','Va','fs','L','C','Ia']},
+    example:{Vs:5,Va:15,fs:20000,L:250e-6,C:440e-6,Ia:0.5}},
+  'buck-boost':{tab:'Buck-Boost',name:'Buck-Boost regulator',desc:'ลดหรือเพิ่มแรงดันก็ได้ ขั้วแรงดันขาออกกลับด้านจากขาเข้า',
+    first:'Va',targets:['Va','k','Vs','dI','dV','ILmax','IL','Is','L','C','fs','R','Ia','ton','toff','Ts'],
+    primary:{...boostLike,Is:['Vs','Va','Ia'],all:['Vs','Va','fs','L','C','Ia']},
+    example:{Vs:12,Va:-18,fs:20000,L:250e-6,C:220e-6,Ia:1.5}}
+};
+
+/* ---------- solver ---------- */
+const valid=(c,v,x)=>Number.isFinite(x)&&(v==='k'?x>0&&x<1:(v==='Va'&&c==='buck-boost')?x<0:x>0);
+/* work outwards from the known values, one layer at a time, so the shortest chain of formulas wins */
+function solve(c,givens){
+  const env={...givens}, how={}, bad={};
+  for(;;){
+    const found={};
+    for(const f of FORMS[c]){
+      if(f.out in env||f.out in found||!f.needs.every(v=>v in env)) continue;
+      const x=ev(f.expr,env);
+      if(valid(c,f.out,x)) found[f.out]=[x,f]; else bad[f.out]=x;
+    }
+    const keys=Object.keys(found); if(!keys.length) break;
+    for(const v of keys){env[v]=found[v][0]; how[v]=found[v][1];}
+  }
+  for(const v in bad) if(v in env) delete bad[v];
+  return {env,how,bad};
+}
+/* same walk without numbers: which formulas would be used */
+function plan(c,known,how={}){
+  const set=new Set(known), chosen={...how};
+  for(;;){
+    const found={};
+    for(const f of FORMS[c]) if(!set.has(f.out)&&!found[f.out]&&f.needs.every(v=>set.has(v))) found[f.out]=f;
+    const keys=Object.keys(found); if(!keys.length) break;
+    for(const v of keys){set.add(v); chosen[v]=found[v];}
+  }
+  return {set,how:chosen};
+}
+function chain(how,target){
+  const seen=new Set(), order=[];
+  (function go(v){ if(!how[v]||seen.has(v)) return; seen.add(v); how[v].needs.forEach(go); order.push(v); })(target);
+  return order;
+}
+/* smallest extra sets of values that would make the target solvable */
+function suggest(c,target,have){
+  const reach=plan(c,have).set;
+  const cand=[...new Set(FORMS[c].flatMap(f=>[f.out,...f.needs]))].filter(v=>v!==target&&!reach.has(v));
+  const cost=v=>['Vs','Va','Vo','k','fs','L','C','R','Ia'].includes(v)?1:['dI','dV','ton'].includes(v)?2:3;
+  const total=s=>s.reduce((a,v)=>a+cost(v),0), found=[];
+  const pick=(n,start,acc)=>{
+    if(acc.length===n){
+      if(!found.some(s=>s.every(v=>acc.includes(v)))&&plan(c,[...have,...acc]).set.has(target)) found.push([...acc]);
+      return;
+    }
+    for(let i=start;i<cand.length;i++) pick(n,i+1,[...acc,cand[i]]);
+  };
+  for(let n=1;n<=4;n++) pick(n,0,[]);
+  return found.sort((a,b)=>total(a)-total(b)||a.length-b.length).slice(0,4);
+}
+function clashes(c,env){
+  return EQUATIONS[c].map(e=>e.base).filter(b=>{
+    if(![b.out,...vars(b.expr)].every(v=>v in env)) return false;
+    const l=env[b.out], r=ev(b.expr,env);
+    return Math.abs(l-r)>0.01*Math.max(Math.abs(l),Math.abs(r));
+  });
+}
+
+/* ---------- rendering ---------- */
+const $=id=>document.getElementById(id);
+const state=Object.fromEntries(Object.entries(CIRCUITS).map(([id,c])=>[id,{target:c.first,vals:{},units:{},more:false}]));
+let cur='buck';
+const unitOf=(s,v)=>INFO[v][2]?INFO[v][2][s.units[v]||0]:['',1];
+const symFor=(v,c)=>(c==='boost'&&v==='IL')?symML('Is'):symML(v);
+const nameFor=(v,c)=>(c==='boost'&&v==='IL')?'กระแสขาเข้า = IL':INFO[v][0];
+const eqML=(c,b)=>{
+  const lhs=b.alias?`${symML(b.alias)}<mo>=</mo>${symML(b.out)}`:symML(b.out);
+  return `<mrow>${lhs}<mo>=</mo>${ml(b.expr,null)}</mrow>`;
+};
+const order=c=>[...CIRCUITS[c].targets];
+
+function givens(){
+  const c=cur, s=state[c], g={}, err={};
+  for(const v of order(c)){
+    if(v===s.target) continue;
+    const raw=String(s.vals[v]??'').trim(); if(!raw) continue;
+    let x=Number(raw);
+    if(c==='buck-boost'&&v==='Va') x=Math.abs(x);
+    if(!Number.isFinite(x)) err[v]='กรอกตัวเลข';
+    else if(x<=0) err[v]='ต้องมากกว่า 0';
+    else if(v==='k'&&x>=1) err[v]='k ต้องน้อยกว่า 1';
+    else g[v]=x*unitOf(s,v)[1]*(c==='buck-boost'&&v==='Va'?-1:1);
+  }
+  /* circuit limits between input and output voltage */
+  const out=c==='chopper'?'Vo':'Va';
+  if(g.Vs&&g[out]!==undefined){
+    if((c==='buck'||c==='chopper')&&g[out]>=g.Vs){err[out]='ต้องน้อยกว่าแรงดันขาเข้า Vs';delete g[out]}
+    if(c==='boost'&&g[out]<=g.Vs){err[out]='ต้องมากกว่าแรงดันขาเข้า Vs';delete g[out]}
+  }
+  return {g,err};
+}
+
+function buildForm(){
+  const c=cur, s=state[c], t=s.target;
+  const primary=CIRCUITS[c].primary[t];
+  const others=order(c).filter(v=>v!==t&&!primary.includes(v));
+  const field=(v,small)=>{
+    const [,,units]=INFO[v], id=`${c}-${v}`, inv=c==='buck-boost'&&v==='Va';
+    const unit=!units?'':units.length===1?`<span class="unit">${units[0][0]}</span>`:
+      `<select id="${id}-u" data-unit="${v}" aria-label="หน่วยของ${nameFor(v,c)}">${units.map((u,i)=>`<option value="${i}" ${(s.units[v]||0)===i?'selected':''}>${u[0]}</option>`).join('')}</select>`;
+    return `<div class="field"><label for="${id}">${small?'':nameFor(v,c)+' '}${math(symFor(v,c))}</label>
+      <div class="ctl">${inv?'<span class="pre">−</span>':''}<input id="${id}" data-field="${v}" type="number" step="any" inputmode="decimal" value="${s.vals[v]??''}">${unit}</div>
+      <small class="err" id="${id}-e"></small>${inv&&!small?'<small>กรอกเฉพาะขนาด เครื่องหมายลบใส่ให้แล้ว</small>':''}</div>`;
+  };
+  const open=s.more||others.some(v=>String(s.vals[v]??'').trim());
+  $('form').innerHTML=primary.map(v=>field(v,false)).join('')+
+    (others.length?`<details class="more" id="${c}-more" ${open?'open':''}><summary>โจทย์ให้ค่าอื่น? กรอกตรงนี้</summary>
+      <p class="morehint">กรอกเฉพาะค่าที่มี ช่องว่างไม่ถูกนำมาคิด</p><div class="grid2">${others.map(v=>field(v,true)).join('')}</div></details>`:'');
+  const d=$(`${c}-more`); if(d) d.addEventListener('toggle',()=>{s.more=d.open});
+}
+
+function buildChips(){
+  const c=cur, t=state[c].target;
+  $('chips').innerHTML=order(c).map(v=>`<button type="button" id="want-${c}-${v}" data-want="${v}" aria-pressed="${v===t}">${math(symFor(v,c))}<span>${nameFor(v,c)}</span></button>`).join('')+
+    `<button type="button" class="all" id="want-${c}-all" data-want="all" aria-pressed="${t==='all'}">ทุกค่าที่หาได้</button>`;
+}
+
+function stepHTML(c,f,i,env,final){
+  const b=f.base, v=f.out;
+  const ready=v in env;
+  const lhs=math(f.isBase&&b.alias?`<mrow>${symML(b.alias)}<mo>=</mo>${symML(v)}</mrow>`:symFor(v,c));
+  const tag=b.ohm?'เสริม: กฎของโอห์ม':f.isBase?(b.tag||'สูตรในโน้ต'):'จัดรูปจากสูตรในโน้ต';
+  const from=f.isBase?'':`<div class="from"><span>สูตรตั้งต้น</span>${math(eqML(c,b))}<span>ย้ายข้างหา ${math(symFor(v,c))}</span></div>`;
+  let w=`<div class="work">${lhs}<span class="eq">=</span>${math(ml(f.expr,null))}`;
+  if(ready) w+=`<span></span><span class="eq">=</span>${math(ml(f.expr,env))}<span></span><span class="eq">=</span><output class="res">${eng(env[v],INFO[v][1])}</output>`;
+  w+='</div>';
+  return `<div class="step${final?' final':''}" data-lhs="${v}" data-value="${ready?env[v]:''}"><h3>${i+1}. หา ${nameFor(v,c)}<span class="tag">${tag}</span></h3>${from}${w}</div>`;
+}
+
+function renderResults(){
+  const c=cur, s=state[c], t=s.target;
+  const {g,err}=givens();
+  $('form').querySelectorAll('[data-field]').forEach(i=>{ $(i.id+'-e').textContent=err[i.dataset.field]||''; });
+  const {env,how,bad}=solve(c,g);
+  const names=list=>list.map(v=>math(symFor(v,c))).join(', ');
+  const derived=Object.keys(how);
+  const solved=t==='all'?derived.length>0:t in env;
+  const primary=CIRCUITS[c].primary[t];
+
+  let steps, ans;
+  if(solved){
+    steps=(t==='all'?derived:chain(how,t)).map(v=>how[v]);
+    if(t==='all'){
+      ans=`<div class="summary">${derived.map(v=>`<div class="stat" data-key="${v}">${math(symFor(v,c))}<b>${eng(env[v],INFO[v][1])}</b></div>`).join('')}</div>`;
+    } else {
+      const used=[...new Set(steps.flatMap(f=>f.needs))].filter(v=>v in g);
+      ans=`<div class="answer"><p class="label">คำตอบ: ${nameFor(t,c)}</p><div class="big">${math(symFor(t,c))}<span>=</span><output id="result" data-value="${env[t]}">${eng(env[t],INFO[t][1])}</output></div>
+        <p class="used">คำนวณจาก ${names(used)} ที่กรอก ใช้สูตร ${steps.length} ขั้น</p></div>`;
+    }
+  } else {
+    const have=Object.keys(g);
+    const missing=primary.filter(v=>!(v in env));
+    const preview=plan(c,[...Object.keys(env),...primary],how);
+    steps=(t==='all'?Object.keys(preview.how):chain(preview.how,t)).map(v=>preview.how[v]);
+    const title=t==='all'?'ยังไม่มีค่าที่คำนวณได้':`ยังหา ${math(symFor(t,c))} ไม่ได้`;
+    let body='';
+    if(Object.keys(err).length) body='<p class="need">แก้ค่าที่มีข้อความสีแดงใต้ช่องกรอกก่อน</p>';
+    else if(t in bad) body=`<p class="need">ค่าที่กรอกทำให้ ${math(symFor(t,c))} = ${eng(bad[t],INFO[t][1])} ซึ่งเป็นไปไม่ได้ในวงจรนี้ ลองตรวจตัวเลขและหน่วยอีกครั้ง</p>`;
+    else if(missing.length) body=`<p class="need">กรอก ${names(missing)} ${have.length?'เพิ่ม':''}</p>`;
+    if(have.length&&t!=='all'&&!(t in bad)&&!Object.keys(err).length){
+      const alt=suggest(c,t,have).filter(a=>a.join()!==missing.join());
+      if(alt.length) body+=`<p class="used">หรือกรอกเพิ่มชุดใดชุดหนึ่งนี้แทน</p><ul>${alt.map(a=>`<li>${names(a)}</li>`).join('')}</ul>`;
+    }
+    ans=`<div class="answer"><div class="big"><span>${title}</span></div>${body}</div>`;
+  }
+  $('answer').innerHTML=ans;
+
+  const messages=[];
+  const badOthers=Object.keys(bad).filter(v=>v!==t);
+  if(badOthers.length) messages.push(['bad',`ค่าที่กรอกเป็นไปไม่ได้ในวงจรนี้ (${badOthers.map(v=>math(symFor(v,c))+' = '+eng(bad[v],INFO[v][1])).join(', ')}) ตรวจตัวเลขและหน่วยอีกครั้ง`]);
+  const wrong=clashes(c,env);
+  if(wrong.length) messages.push(['bad',`ค่าที่กรอกขัดกันเอง เพราะไม่ตรงกับสูตร ${math(eqML(c,wrong[0]))} ลบช่องที่เกินออก หรือตรวจตัวเลขอีกครั้ง`]);
+  const avg=c==='buck'?'Ia':'IL';
+  if(c!=='chopper'&&avg in env&&'dI' in env){
+    const low=env[avg]-env.dI/2;
+    messages.push(low>=0?['ok',`กระแสต่อเนื่อง (CCM) เพราะ I<sub>L,min</sub> = ${eng(low,'A')} ไม่ติดลบ`]
+      :['bad','กระแสไม่ต่อเนื่อง (DCM) เพราะ I<sub>L,min</sub> = IL − ΔI/2 ติดลบ สูตรชุดนี้ใช้กับกรณีนี้ไม่ได้']);
+  }
+  $('status').innerHTML=messages.map(([kind,m])=>`<div class="status ${kind}">${m}</div>`).join('');
+  $('status').style.cssText='display:flex;flex-direction:column;gap:8px';
+  $('status').hidden=!messages.length;
+
+  $('worktitle').textContent=solved?'สูตรที่ใช้และการแทนค่า':'สูตรที่จะใช้';
+  $('work').hidden=!steps.length;
+  $('steps').innerHTML=steps.map((f,i)=>stepHTML(c,f,i,solved?env:{},f.out===t)).join('');
+}
+
+function show(id){
+  cur=CIRCUITS[id]?id:'buck';
+  const c=CIRCUITS[cur];
+  $('tabs').querySelectorAll('button').forEach(b=>b.setAttribute('aria-selected',b.dataset.id===cur));
+  $('cname').textContent=c.name; $('cdesc').textContent=c.desc;
+  $('schem').innerHTML=`<svg class="schem" viewBox="0 0 360 150" role="img" aria-label="ผังวงจร ${c.name}">${SCHEM[cur]}</svg>`;
+  $('reflist').innerHTML=EQUATIONS[cur].filter(e=>!e.base.ohm).map(e=>`<li>${math(eqML(cur,e.base))}</li>`).join('');
+  buildChips(); buildForm(); renderResults();
+}
+
+$('tabs').innerHTML=Object.entries(CIRCUITS).map(([id,c])=>`<button type="button" role="tab" id="tab-${id}" data-id="${id}">${c.tab}</button>`).join('');
+$('tabs').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  show(b.dataset.id);
+  try{history.replaceState(null,'','#'+b.dataset.id)}catch(_){}
+});
+$('chips').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  state[cur].target=b.dataset.want;
+  buildChips(); buildForm(); renderResults(); $(b.id).focus();
+});
+$('form').addEventListener('submit',e=>e.preventDefault());
+$('form').addEventListener('input',e=>{
+  const t=e.target, s=state[cur];
+  if(t.dataset.field) s.vals[t.dataset.field]=t.value;
+  else if(t.dataset.unit) s.units[t.dataset.unit]=Number(t.value);
+  renderResults();
+});
+$('example').addEventListener('click',()=>{
+  const s=state[cur], c=CIRCUITS[cur], full=solve(cur,c.example).env;
+  s.vals={}; s.more=false;
+  for(const v of c.primary[s.target]) s.vals[v]=String(Number((Math.abs(full[v])/unitOf(s,v)[1]).toPrecision(4)));
+  buildForm(); renderResults();
+});
+$('clear').addEventListener('click',()=>{ const s=state[cur]; s.vals={}; s.more=false; buildForm(); renderResults(); });
+window.addEventListener('hashchange',()=>show(location.hash.slice(1)));
+show(location.hash.slice(1));
+</script>
+</body>
+</html>
