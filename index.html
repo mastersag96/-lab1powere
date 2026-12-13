@@ -121,6 +121,17 @@ details summary{cursor:pointer;font-weight:500;color:var(--accent)}
 .step.final .res{background:var(--accent);color:var(--on-accent)}
 details.ref ul{list-style:none;padding:0;margin:10px 0 0;display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center}
 svg.schem{max-width:340px;margin-inline:auto}
+.errformula{margin:2px 0 10px;overflow-x:auto;padding-block:4px}
+.lrow{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr) minmax(0,1.3fr) minmax(0,.7fr);gap:8px 12px;align-items:start;padding:12px 0;border-top:1px solid var(--line)}
+@media (max-width:560px),(min-width:821px) and (max-width:1000px){.lrow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.lrow .cap{display:block;font-size:.8rem;color:var(--muted);line-height:1.4;margin-bottom:2px}
+.lrow b,.lrow output{display:block;font:600 1.05rem var(--mono);font-variant-numeric:tabular-nums;padding-block:6px;overflow-wrap:anywhere}
+.lrow output{color:var(--accent)}
+.lrow .ctl input,.lrow .ctl select{padding-block:5px}
+.lsub{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;overflow-x:auto;font-size:.86rem;color:var(--muted)}
+.lsub:empty{display:none}
+.lsub math{font-size:1.05rem;color:var(--ink)}
+.lsub .warn{color:var(--bad);font-weight:500}
 </style>
 </head>
 <body>
@@ -128,7 +139,7 @@ svg.schem{max-width:340px;margin-inline:auto}
 <div class="wrap">
   <header>
     <h1>คำนวณวงจร DC-DC</h1>
-    <p>เลือกค่าที่ต้องการหา กรอกค่าที่โจทย์ให้ โปรแกรมจะเลือกสูตรจากโน้ตมาคำนวณให้</p>
+    <p>เลือกค่าที่ต้องการหา กรอกค่าที่โจทย์ให้ โปรแกรมจะเลือกสูตรจากโน้ตมาคำนวณให้ แล้วเทียบกับผลการทดลองได้</p>
   </header>
   <nav class="tabs" role="tablist" aria-label="เลือกวงจร" id="tabs"></nav>
   <div class="layout">
@@ -148,6 +159,7 @@ svg.schem{max-width:340px;margin-inline:auto}
     <section class="results">
       <div id="answer" aria-live="polite"></div>
       <div id="status" aria-live="polite"></div>
+      <div class="panel" id="lab"></div>
       <div class="panel" id="work">
         <div class="stepshead"><h2 id="worktitle">สูตรที่ใช้</h2></div>
         <div id="steps"></div>
@@ -397,7 +409,7 @@ function clashes(c,env){
 
 /* ---------- rendering ---------- */
 const $=id=>document.getElementById(id);
-const state=Object.fromEntries(Object.entries(CIRCUITS).map(([id,c])=>[id,{target:c.first,vals:{},units:{},more:false}]));
+const state=Object.fromEntries(Object.entries(CIRCUITS).map(([id,c])=>[id,{target:c.first,vals:{},units:{},more:false,meas:{},labMore:false}]));
 let cur='buck';
 const unitOf=(s,v)=>INFO[v][2]?INFO[v][2][s.units[v]||0]:['',1];
 const symFor=(v,c)=>(c==='boost'&&v==='IL')?symML('Is'):symML(v);
@@ -466,6 +478,66 @@ function stepHTML(c,f,i,env,final){
   return `<div class="step${final?' final':''}" data-lhs="${v}" data-value="${ready?env[v]:''}"><h3>${i+1}. หา ${nameFor(v,c)}<span class="tag">${tag}</span></h3>${from}${w}</div>`;
 }
 
+/* ---------- compare with lab measurements ---------- */
+let theory={};
+/* unit that reads most naturally for the calculated value */
+const defaultUnit=(v,x)=>{
+  const units=INFO[v][2]; if(!units) return 0;
+  const small=units.reduce((lo,u,i)=>u[1]<units[lo][1]?i:lo,0);
+  return units.reduce((best,u,i)=>u[1]<=Math.abs(x)*1.000001&&u[1]>units[best][1]?i:best,small);
+};
+function labRow(v,isGiven){
+  const c=cur, id=`lab-${c}-${v}`, m=state[c].meas[v]||{}, units=INFO[v][2];
+  const u=m.unit??defaultUnit(v,theory[v]);
+  const unit=!units?'':units.length===1?`<span class="unit">${units[0][0]}</span>`:
+    `<select id="${id}-u" data-unit="${v}" aria-label="หน่วยของค่าทดลอง ${nameFor(v,c)}">${units.map((x,i)=>`<option value="${i}" ${u===i?'selected':''}>${x[0]}</option>`).join('')}</select>`;
+  const minus=c==='buck-boost'&&v==='Va'?'<span class="pre">−</span>':'';
+  return `<div class="lrow" data-row="${v}">
+    <div>${math(symFor(v,c))}<span class="cap">${nameFor(v,c)}${isGiven?' (ค่าจากโจทย์)':''}</span></div>
+    <div><span class="cap">ค่าทฤษฎี</span><b data-theory></b></div>
+    <div><label class="cap" for="${id}">ค่าที่ทดลองได้</label><div class="ctl">${minus}<input id="${id}" data-meas="${v}" type="number" step="any" inputmode="decimal" value="${m.raw??''}">${unit}</div></div>
+    <div><span class="cap">% error</span><output data-err></output></div>
+    <div class="lsub" data-sub></div></div>`;
+}
+/* %error = |measured − theory| / |theory| × 100, both in the chosen unit */
+function updateRow(v){
+  const row=$('lab').querySelector(`[data-row="${v}"]`); if(!row) return;
+  const c=cur, m=state[c].meas[v]||{}, units=INFO[v][2], inv=c==='buck-boost'&&v==='Va';
+  const [uname,mult]=units?units[m.unit??defaultUnit(v,theory[v])]:['',1];
+  /* use the value as displayed (4 significant figures) so a hand calculation gives the same result */
+  const th=Number((Math.abs(theory[v])/mult).toPrecision(4));
+  row.querySelector('[data-theory]').textContent=(inv?'−':'')+sig(th)+(uname?' '+uname:'');
+  const raw=String(m.raw??'').trim();
+  let result='—', detail='';
+  if(raw){
+    const ex=inv?Math.abs(Number(raw)):Number(raw);
+    if(!Number.isFinite(ex)||ex<0) detail='<span class="warn">กรอกตัวเลขที่ไม่ติดลบ</span>';
+    else {
+      const pct=Math.abs(ex-th)/th*100, shown=pct<0.005?'0':String(Number(pct.toFixed(2))), diff=ex-th;
+      result=shown+'%';
+      detail=math(`<mrow><mfrac><mrow><mo>|</mo>${numML(ex)}<mo>−</mo>${numML(th)}<mo>|</mo></mrow>${numML(th)}</mfrac><mo>×</mo><mn>100</mn><mo>=</mo><mn>${shown}</mn><mo>%</mo></mrow>`)+
+        `<span>${pct<0.005?'ค่าทดลองตรงกับทฤษฎี':`ค่าทดลอง${diff>0?'สูง':'ต่ำ'}กว่าทฤษฎี ${sig(Math.abs(diff))} ${uname}`}${inv?' (เทียบเฉพาะขนาด)':''}</span>`+(pct>50?'<span class="warn">ต่างกันมาก ลองตรวจหน่วยของค่าที่กรอก</span>':'');
+    }
+  }
+  row.querySelector('[data-err]').textContent=result;
+  row.querySelector('[data-sub]').innerHTML=detail;
+}
+function renderLab(env,how,g){
+  const c=cur, s=state[c], t=s.target;
+  theory=env;
+  const derived=Object.keys(how);
+  const main=t in env?[t]:derived;
+  const rest=derived.length?[...derived.filter(v=>!main.includes(v)),...Object.keys(g)]:[];
+  const open=s.labMore||rest.some(v=>String(s.meas[v]?.raw??'').trim());
+  const formula=math('<mrow><mtext>% error</mtext><mo>=</mo><mfrac><mrow><mo>|</mo><mtext>ค่าทดลอง</mtext><mo>−</mo><mtext>ค่าทฤษฎี</mtext><mo>|</mo></mrow><mrow><mo>|</mo><mtext>ค่าทฤษฎี</mtext><mo>|</mo></mrow></mfrac><mo>×</mo><mn>100</mn></mrow>');
+  $('lab').innerHTML=`<div class="stepshead"><h2>เทียบกับผลการทดลอง</h2><span>สูตร % error มาตรฐาน ไม่ได้อยู่ในโน้ต</span></div>
+    <div class="errformula">${formula}</div>`+
+    (derived.length?main.map(v=>labRow(v,false)).join(''):'<p class="morehint">คำนวณค่าทางทฤษฎีให้ได้ก่อน แล้วช่องกรอกค่าทดลองจะขึ้นตรงนี้</p>')+
+    (rest.length?`<details class="more" id="lab-more-${c}" ${open?'open':''}><summary>เทียบค่าอื่นด้วย (${rest.length} ค่า)</summary>${rest.map(v=>labRow(v,v in g)).join('')}</details>`:'');
+  const d=$(`lab-more-${c}`); if(d) d.addEventListener('toggle',()=>{s.labMore=d.open});
+  [...(derived.length?main:[]),...rest].forEach(updateRow);
+}
+
 function renderResults(){
   const c=cur, s=state[c], t=s.target;
   const {g,err}=givens();
@@ -519,6 +591,8 @@ function renderResults(){
   $('status').style.cssText='display:flex;flex-direction:column;gap:8px';
   $('status').hidden=!messages.length;
 
+  renderLab(env,how,g);
+
   $('worktitle').textContent=solved?'สูตรที่ใช้และการแทนค่า':'สูตรที่จะใช้';
   $('work').hidden=!steps.length;
   $('steps').innerHTML=steps.map((f,i)=>stepHTML(c,f,i,solved?env:{},f.out===t)).join('');
@@ -554,11 +628,19 @@ $('form').addEventListener('input',e=>{
 });
 $('example').addEventListener('click',()=>{
   const s=state[cur], c=CIRCUITS[cur], full=solve(cur,c.example).env;
-  s.vals={}; s.more=false;
+  s.vals={}; s.more=false; s.meas={}; s.labMore=false;
   for(const v of c.primary[s.target]) s.vals[v]=String(Number((Math.abs(full[v])/unitOf(s,v)[1]).toPrecision(4)));
   buildForm(); renderResults();
 });
-$('clear').addEventListener('click',()=>{ const s=state[cur]; s.vals={}; s.more=false; buildForm(); renderResults(); });
+$('clear').addEventListener('click',()=>{ const s=state[cur]; s.vals={}; s.more=false; s.meas={}; s.labMore=false; buildForm(); renderResults(); });
+/* measured values update only their own row, so typing keeps focus */
+$('lab').addEventListener('input',e=>{
+  const el=e.target, v=el.dataset.meas||el.dataset.unit; if(!v) return;
+  const all=state[cur].meas, m=all[v]||(all[v]={});
+  if(el.dataset.unit) m.unit=Number(el.value);
+  else { m.raw=el.value; m.unit??=defaultUnit(v,theory[v]); }
+  updateRow(v);
+});
 window.addEventListener('hashchange',()=>show(location.hash.slice(1)));
 show(location.hash.slice(1));
 </script>
